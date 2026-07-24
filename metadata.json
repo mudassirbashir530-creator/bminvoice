@@ -1,0 +1,6 @@
+{
+  "name": "Simple Invoice Generator",
+  "description": "Ultra simple 3-step invoice generator for shop owners with custom shop logo support, instant PDF printing, and order tracking.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
