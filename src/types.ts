@@ -35,3 +35,13 @@ export interface SimpleInvoice {
   shopName: string;
 }
 
+export interface TenantDoc {
+  id: string;
+  name: string;
+  ownerUserId: string;
+  plan: 'trial' | string;
+  inboxAddress: string;
+  createdAt: string;
+}
+
+

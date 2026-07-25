@@ -1,0 +1,37 @@
+{
+  "entities": {
+    "tenants": {
+      "title": "Tenant",
+      "description": "Tenant organization profile",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "ownerUserId": { "type": "string" },
+        "plan": { "type": "string" },
+        "inboxAddress": { "type": "string" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["name", "ownerUserId", "plan", "inboxAddress", "createdAt"]
+    },
+    "tenants/invoices": {
+      "title": "Invoice",
+      "description": "Tenant invoices",
+      "type": "object",
+      "properties": {
+        "invoiceNumber": { "type": "string" },
+        "customerName": { "type": "string" },
+        "totalAmount": { "type": "number" }
+      },
+      "required": ["invoiceNumber", "customerName", "totalAmount"]
+    },
+    "tenants/exports": {
+      "title": "Export History",
+      "description": "Export records",
+      "type": "object",
+      "properties": {
+        "exportedAt": { "type": "string" }
+      },
+      "required": ["exportedAt"]
+    }
+  }
+}

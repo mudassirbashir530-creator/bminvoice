@@ -1,17 +1,68 @@
 import React, { useState, useEffect } from 'react';
+import { onAuthStateChanged, signOut, User } from 'firebase/auth';
+import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { auth, db } from './lib/firebase';
 import { Header } from './components/Header';
 import { CreateInvoiceForm } from './components/CreateInvoiceForm';
 import { InvoiceView } from './components/InvoiceView';
 import { InvoiceList } from './components/InvoiceList';
 import { ShopSettings } from './components/ShopSettings';
-import { SimpleInvoice, ShopSettings as ShopSettingsType } from './types';
+import { SignUp } from './components/SignUp';
+import { Onboarding } from './components/Onboarding';
+import { SimpleInvoice, ShopSettings as ShopSettingsType, TenantDoc } from './types';
 import { DEFAULT_SHOP_SETTINGS, INITIAL_INVOICES } from './data/mockData';
 
 export default function App() {
+  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [tenant, setTenant] = useState<TenantDoc | null>(null);
+
   const [shopSettings, setShopSettings] = useState<ShopSettingsType>(DEFAULT_SHOP_SETTINGS);
   const [invoices, setInvoices] = useState<SimpleInvoice[]>(INITIAL_INVOICES);
-  const [activeTab, setActiveTab] = useState<'create' | 'list' | 'settings'>('create');
+
+  // Tab & View Navigation
+  const [activeTab, setActiveTab] = useState<'create' | 'list' | 'settings' | 'signup'>('create');
+  const [viewMode, setViewMode] = useState<'app' | 'signup' | 'onboarding'>('create' as any);
   const [currentInvoice, setCurrentInvoice] = useState<SimpleInvoice | null>(null);
+
+  // Listen for Firebase Auth state changes
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      setCurrentUser(user);
+      if (user) {
+        try {
+          const tenantRef = doc(db, 'tenants', user.uid);
+          const snap = await getDoc(tenantRef);
+          if (snap.exists()) {
+            const fetchedTenant = snap.data() as TenantDoc;
+            setTenant(fetchedTenant);
+            setShopSettings((prev) => ({
+              ...prev,
+              shopName: fetchedTenant.name || prev.shopName,
+            }));
+          } else {
+            // Fallback: create tenant if missing for Google sign in
+            const inboxAddress = `biz-${user.uid.substring(0, 8).toLowerCase()}@inbox.yourapp.com`;
+            const newTenant: TenantDoc = {
+              id: user.uid,
+              name: user.displayName || 'My Business',
+              ownerUserId: user.uid,
+              plan: 'trial',
+              inboxAddress,
+              createdAt: new Date().toISOString(),
+            };
+            await setDoc(tenantRef, newTenant);
+            setTenant(newTenant);
+          }
+        } catch (err) {
+          console.error('Error loading tenant profile:', err);
+        }
+      } else {
+        setTenant(null);
+      }
+    });
+
+    return () => unsubscribe();
+  }, []);
 
   // Load Shop Settings & Invoices from API
   useEffect(() => {
@@ -34,6 +85,33 @@ export default function App() {
       .catch((err) => console.error('Error fetching invoices:', err));
   }, []);
 
+  // Handler on successful Sign-Up
+  const handleSignUpSuccess = (createdTenant: TenantDoc) => {
+    setTenant(createdTenant);
+    setShopSettings((prev) => ({
+      ...prev,
+      shopName: createdTenant.name || prev.shopName,
+    }));
+    // Redirect user to onboarding flow after successful sign-up
+    setViewMode('onboarding');
+  };
+
+  const handleCompleteOnboarding = () => {
+    setViewMode('app');
+    setActiveTab('create');
+  };
+
+  const handleSignOut = async () => {
+    try {
+      await signOut(auth);
+      setTenant(null);
+      setViewMode('signup');
+      setActiveTab('signup');
+    } catch (e) {
+      console.error('Sign out error:', e);
+    }
+  };
+
   // Save / Update Shop Settings & Logo
   const handleSaveSettings = async (newSettings: ShopSettingsType) => {
     setShopSettings(newSettings);
@@ -48,7 +126,7 @@ export default function App() {
     }
   };
 
-  // Workflow Step 2 -> 3: User clicks "GENERATE INVOICE"
+  // Generate Invoice handler
   const handleGenerateInvoice = async (invoiceFormData: any) => {
     try {
       const res = await fetch('/api/invoices', {
@@ -57,7 +135,7 @@ export default function App() {
         body: JSON.stringify({
           ...invoiceFormData,
           shopLogo: shopSettings.shopLogo,
-          shopName: shopSettings.shopName,
+          shopName: tenant?.name || shopSettings.shopName,
         }),
       });
 
@@ -67,7 +145,6 @@ export default function App() {
         setInvoices((prev) => [createdInv, ...prev]);
         setCurrentInvoice(createdInv);
       } else {
-        // Fallback local create if offline
         const localInv: SimpleInvoice = {
           id: `inv-${Date.now()}`,
           invoiceNumber: `INV-00${invoices.length + 1}`,
@@ -84,7 +161,7 @@ export default function App() {
           status: 'paid',
           createdAt: new Date().toISOString(),
           shopLogo: shopSettings.shopLogo,
-          shopName: shopSettings.shopName,
+          shopName: tenant?.name || shopSettings.shopName,
         };
         setInvoices((prev) => [localInv, ...prev]);
         setCurrentInvoice(localInv);
@@ -108,19 +185,36 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-slate-100 text-slate-900 font-sans flex flex-col selection:bg-emerald-500 selection:text-white">
-      {/* Header with Shop Branding */}
+      {/* Header with Shop & User Account Info */}
       <Header
         shopSettings={shopSettings}
-        activeTab={currentInvoice ? 'create' : activeTab}
+        activeTab={viewMode === 'signup' ? 'signup' : activeTab}
         onSelectTab={(tab) => {
           setCurrentInvoice(null);
-          setActiveTab(tab);
+          if (tab === 'signup') {
+            setViewMode('signup');
+          } else {
+            setViewMode('app');
+            setActiveTab(tab as 'create' | 'list' | 'settings');
+          }
         }}
+        currentUser={currentUser}
+        tenant={tenant}
+        onSignOut={handleSignOut}
       />
 
-      {/* Main View Container */}
+      {/* Main Container */}
       <main className="flex-1 w-full pb-10">
-        {currentInvoice ? (
+        {viewMode === 'signup' ? (
+          /* Sign-Up Component */
+          <SignUp onSignUpSuccess={handleSignUpSuccess} />
+        ) : viewMode === 'onboarding' && tenant ? (
+          /* Onboarding Flow displaying forwarding inbox address */
+          <Onboarding
+            tenant={tenant}
+            onCompleteOnboarding={handleCompleteOnboarding}
+          />
+        ) : currentInvoice ? (
           /* Step 3: Display Generated Invoice */
           <InvoiceView
             invoice={currentInvoice}
@@ -156,7 +250,7 @@ export default function App() {
             onDeleteInvoice={handleDeleteInvoice}
           />
         ) : (
-          /* Shop Owner Settings (Logo Setup) */
+          /* Shop Owner Settings */
           <ShopSettings
             settings={shopSettings}
             onSaveSettings={handleSaveSettings}
