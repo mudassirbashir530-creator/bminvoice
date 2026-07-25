@@ -16,6 +16,11 @@ async function startServer() {
 
   app.use(express.json({ limit: '25mb' }));
 
+  // Google Search Console Verification File
+  app.get('/google65f1603c86471867.html', (req, res) => {
+    res.type('text/html').send('google-site-verification: google65f1603c86471867.html');
+  });
+
   // API Routes
   app.get('/api/health', (req, res) => {
     res.json({ status: 'ok', timestamp: new Date().toISOString() });
